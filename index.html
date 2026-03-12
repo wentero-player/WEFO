@@ -1,0 +1,417 @@
+<meta name='viewport' content='width=device-width, initial-scale=1'/><!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World EYE V1.1</title>
+
+<style>
+body{margin:0;font-family:Segoe UI,Arial,sans-serif;background:radial-gradient(circle at top,#111,#000);display:flex;align-items:center;justify-content:center;min-height:100vh;padding:12px;}
+.window{width:100%;max-width:760px;background:rgba(255,255,255,0.06);backdrop-filter:blur(18px);border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,0.7);padding:20px;color:white;animation:fadeIn 0.4s ease;}
+@keyframes fadeIn{from{opacity:0;transform:scale(0.95);}to{opacity:1;transform:scale(1);}}
+h1{text-align:center;margin:0 0 14px 0;font-size:20px;}
+.topbar{display:flex;justify-content:space-between;margin-bottom:12px;}
+.row{display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap;}
+input{padding:14px;border:none;border-radius:12px;background:rgba(255,255,255,0.12);color:white;outline:none;width:100%;font-size:15px;}
+button{padding:10px 16px;border:none;border-radius:12px;background:rgba(40,40,40,0.6);color:white;cursor:pointer;transition:.25s;backdrop-filter:blur(6px);}
+button:hover{transform:translateY(-2px);box-shadow:0 0 18px rgba(255,255,255,0.25);}
+.full{width:100%;}
+.progress{height:14px;overflow:hidden;display:none;margin-bottom:10px;border-radius:12px;background:rgba(255,255,255,0.1);}
+.bar{height:100%;width:0%;border-radius:12px;background:linear-gradient(90deg,#666,#fff);animation:pulse 1s infinite;}
+@keyframes pulse{0%{filter:brightness(1)}50%{filter:brightness(1.5)}100%{filter:brightness(1)}}
+.log{background:rgba(0,0,0,0.85);color:#00ff9c;font-family:monospace;padding:14px;border-radius:12px;height:260px;overflow:auto;font-size:13px;line-height:1.3em;white-space:pre-wrap;}
+.error{color:#ff4d4d;margin-bottom:8px;display:none;}
+.fail{color:#ff3b3b;font-weight:bold;}
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.75);align-items:center;justify-content:center;padding:20px;animation:fadeInModal 0.25s ease;}
+@keyframes fadeInModal{from{opacity:0;} to{opacity:1;}}
+.modalBox{background:#111;padding:20px;border-radius:14px;max-width:420px;text-align:center;color:white;}
+.modalBox button{margin:6px 3px; min-width:90px;}
+.fadeInText{opacity:0;animation:fadeInText 0.35s forwards;}
+@keyframes fadeInText{from{opacity:0;}to{opacity:1;}}
+.download,.back{width:100%;margin-top:8px;padding:10px;border-radius:12px;background:rgba(30,30,30,0.7);cursor:pointer;color:white;border:none;display:none;}
+.download:hover,.back:hover{box-shadow:0 0 18px rgba(255,255,255,0.25);transform:translateY(-2px);}
+</style>
+</head>
+
+<body>
+
+<div class="window">
+
+<div class="topbar">
+<button onclick="openInfo()">ИНФОРМАЦИЯ</button>
+</div>
+
+<h1>World EYE V1.1</h1>
+
+<div class="row">
+<input id="target" placeholder="@username">
+</div>
+
+<div class="row">
+<button onclick="startSearch()">ПРОБИВ</button>
+<button onclick="startNuke()">СНОС</button>
+<button onclick="openFakeReport()">ЛОЖНЫЙ ДОНОС</button>
+</div>
+
+<div class="row">
+<button class="full" onclick="startBomber()">Бомбер (NEW!)</button>
+</div>
+
+<div class="row">
+<button class="full" onclick="startBreakIP()">СЛОМАТЬ IP</button>
+</div>
+
+<div class="error" id="error">Введите username формата @english, цифры и _</div>
+
+<div class="progress"><div class="bar"></div></div>
+
+<div class="log" id="log">Система готова…</div>
+
+<button class="download" id="downloadBtn" onclick="downloadReport()">СКАЧАТЬ ОТЧЁТ</button>
+<button class="back" id="backBtn" onclick="resetUI()">НАЗАД</button>
+
+</div>
+
+<!-- МОДАЛКИ -->
+
+<div class="modal" id="infoModal">
+<div class="modalBox">
+<h3>Информация</h3>
+<p>Демонстрационный интерфейс OSINT. Все данные случайные.</p>
+<p><b>Автор: Wentero с помощью ChatGPT</b></p>
+<button onclick="closeInfo()">Понятно</button>
+</div>
+</div>
+
+<div class="modal" id="fakeReportModal">
+<div class="modalBox">
+<h3>Выберите службу</h3>
+<button onclick="runFakeReport('Полиция')">Полиция</button>
+<button onclick="runFakeReport('Пожарные')">Пожарные</button>
+<button onclick="runFakeReport('Скорая помощь')">Скорая помощь</button>
+<button onclick="closeFakeReport()">Отмена</button>
+</div>
+</div>
+
+<script>
+
+const log=document.getElementById("log");
+const progress=document.querySelector(".progress");
+const bar=document.querySelector(".bar");
+const errorBox=document.getElementById("error");
+const downloadBtn=document.getElementById("downloadBtn");
+const backBtn=document.getElementById("backBtn");
+
+function writeLine(text, fail=false){
+const span=document.createElement("span");
+if(fail) span.classList.add("fail");
+span.classList.add("fadeInText");
+span.textContent=text;
+log.appendChild(span);
+log.appendChild(document.createElement("br"));
+log.scrollTop=log.scrollHeight;
+}
+
+function r(min,max){return Math.floor(Math.random()*(max-min+1))+min;}
+function pick(a){return a[Math.floor(Math.random()*a.length)];}
+
+function validateInput(){
+const value=document.getElementById("target").value.trim();
+if(!/^@[A-Za-z0-9_]+$/.test(value)){
+errorBox.style.display="block";
+return null;
+}
+errorBox.style.display="none";
+return value.substring(1);
+}
+
+function resetUI(){
+log.innerHTML="Система готова…";
+progress.style.display="none";
+bar.style.width="0%";
+downloadBtn.style.display="none";
+backBtn.style.display="none";
+}
+
+/* ПРОБИВ */
+
+function startSearch(){
+const target=validateInput();
+if(!target) return;
+
+resetUI();
+writeLine("Анализ цели: @"+target);
+
+progress.style.display="block";
+
+let p=0;
+
+let interval=setInterval(()=>{
+p+=Math.random()*12;
+bar.style.width=Math.min(p,100)+"%";
+
+if(p>=100){
+clearInterval(interval);
+progress.style.display="none";
+finishSearch();
+downloadBtn.style.display="block";
+backBtn.style.display="block";
+}
+
+},80);
+}
+
+function finishSearch(){
+
+writeLine("===== ПРОФИЛЬ НАЙДЕН =====");
+
+const names=["Алексей","Дмитрий","Максим","Игорь","Сергей"];
+const surnames=["Иванов","Петров","Смирнов","Волков","Кузнецов"];
+const cities=["Москва","Казань","СПб","Новосибирск"];
+
+writeLine("ФИО: "+pick(names)+" "+pick(surnames));
+writeLine("Возраст: "+r(18,59)+" лет");
+writeLine("Город: "+pick(cities));
+writeLine("Цифровой рейтинг: "+r(100,999));
+writeLine("Связанные аккаунты: "+r(1,12));
+
+fakeCard();
+}
+
+function fakeCard(){
+
+const banks=["SBER","VTB","TINKOFF","ALFA"];
+
+writeLine("===== БАНКОВСКИЕ ДАННЫЕ =====");
+writeLine("Банк: "+pick(banks));
+writeLine("Номер карты: 4"+r(100,999)+" "+r(1000,9999)+" "+r(1000,9999)+" "+r(1000,9999));
+writeLine("Срок действия: "+r(1,12)+"/"+r(26,30));
+writeLine("Статус: активна");
+writeLine("Риск операций: "+r(10,95)+"%");
+
+}
+
+/* СНОС */
+
+function startNuke(){
+const target=validateInput();
+if(!target) return;
+
+resetUI();
+
+writeLine("Инициализация процесса: @"+target);
+
+runSessions(target);
+}
+
+function runSessions(username){
+
+const total=100;
+const duration=8000;
+
+const failSet=new Set();
+
+while(failSet.size<3){
+let n=r(5,total-5);
+if([...failSet].every(f=>Math.abs(f-n)>=5)) failSet.add(n);
+}
+
+let start=null;
+
+function step(ts){
+
+if(!start) start=ts;
+
+const progress=(ts-start);
+const i=Math.floor((progress/duration)*total)+1;
+
+if(i<=total && !log.innerHTML.includes("Session "+i)){
+writeLine("Session "+i+" - Status: "+(failSet.has(i)?"FAIL":"PASS"), failSet.has(i));
+}
+
+if(progress<duration)
+requestAnimationFrame(step);
+else{
+writeLine("✔ Процесс завершён, профиль заблокирован");
+downloadBtn.style.display="block";
+backBtn.style.display="block";
+}
+
+}
+
+requestAnimationFrame(step);
+
+}
+
+/* БОМБЕР */
+
+function startBomber(){
+
+const target=validateInput();
+if(!target) return;
+
+resetUI();
+
+writeLine("Запуск бомбера для @"+target);
+
+const total=100;
+const duration=6000;
+
+const failCount=r(10,12);
+const failSet=new Set();
+
+while(failSet.size<failCount){
+let n=r(5,total-5);
+if([...failSet].every(f=>Math.abs(f-n)>=4)) failSet.add(n);
+}
+
+let start=null;
+
+function step(ts){
+
+if(!start) start=ts;
+
+const progress=ts-start;
+const i=Math.floor((progress/duration)*total)+1;
+
+if(i<=total && !log.innerHTML.includes("Message "+i)){
+writeLine("Message "+i+" - Status: "+(failSet.has(i)?"FAIL":"PASS"), failSet.has(i));
+}
+
+if(progress<duration)
+requestAnimationFrame(step);
+else{
+writeLine("✔ Бомбер завершил работу");
+downloadBtn.style.display="block";
+backBtn.style.display="block";
+}
+
+}
+
+requestAnimationFrame(step);
+
+}
+
+/* СЛОМАТЬ IP */
+
+function startBreakIP(){
+
+const target=validateInput();
+if(!target) return;
+
+resetUI();
+
+writeLine("Запуск атаки на IP цели @"+target);
+
+let session=1;
+let ping=0;
+
+const total=40;
+
+const interval=setInterval(()=>{
+
+let add=r(5,60);
+ping+=add;
+
+if(ping>1000) ping=1000;
+
+let num=session.toString().padStart(2,"0");
+
+writeLine("Session "+num+" - STATUS: PASS, Ping: "+ping);
+
+session++;
+
+if(session>total || ping>=1000){
+
+clearInterval(interval);
+
+writeLine("✔ IP перегружен");
+
+downloadBtn.style.display="block";
+backBtn.style.display="block";
+
+}
+
+},120);
+
+}
+
+/* ФЕЙК ДОНОС */
+
+function openFakeReport(){
+const target=validateInput();
+if(!target) return;
+document.getElementById("fakeReportModal").style.display="flex";
+}
+
+function closeFakeReport(){
+document.getElementById("fakeReportModal").style.display="none";
+}
+
+function runFakeReport(service){
+
+const target=validateInput();
+if(!target) return;
+
+closeFakeReport();
+
+writeLine("Инициализация фейкового отчёта для "+service+" по @"+target);
+
+let sec=0;
+
+const interval=setInterval(()=>{
+
+sec++;
+
+writeLine("Отчёт выполняется... "+sec+"/3");
+
+if(sec>=3){
+
+clearInterval(interval);
+
+writeLine("Ложный донос выполнен, причина не указана");
+
+downloadBtn.style.display="block";
+backBtn.style.display="block";
+
+}
+
+},1000);
+
+}
+
+/* Скачать */
+
+function downloadReport(){
+
+const content=log.innerText;
+
+const blob=new Blob([content],{type:"text/plain"});
+
+const url=URL.createObjectURL(blob);
+
+const a=document.createElement("a");
+
+a.href=url;
+a.download="osint_report.txt";
+
+a.click();
+
+URL.revokeObjectURL(url);
+
+}
+
+/* Информация */
+
+function openInfo(){
+document.getElementById("infoModal").style.display="flex";
+}
+
+function closeInfo(){
+document.getElementById("infoModal").style.display="none";
+}
+
+</script>
+
+</body>
+</html>
